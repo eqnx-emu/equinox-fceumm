@@ -1,0 +1,3 @@
+[submodule "extern/fceumm"]
+	path = extern/fceumm
+	url = https://github.com/libretro/libretro-fceumm
