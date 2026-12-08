@@ -689,7 +689,7 @@ static void run(const std::optional<LaunchArgs>& args, bool showFps, SDL_Window*
                     runBenchmark(*args, window, docked, video, audio, core, log);
                 } else {
                     SramSession session(core, srmPath(args->saves, args->rom));
-                    gameLoop(*args, "Nintendo Entertainment System", window, docked, video, input, audio, core, view);
+                    gameLoop(*args, "NES", window, docked, video, input, audio, core, view);
                 }
                 audio.shutdown();
                 core.unload();
