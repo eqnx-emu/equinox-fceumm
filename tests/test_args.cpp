@@ -107,3 +107,41 @@ TEST_CASE("cover and video default to empty") {
     CHECK(a->cover.empty());
     CHECK(a->video.empty());
 }
+
+TEST_CASE("fallback returns the --return path of a launch line that does not parse") {
+    const char* argv[] = {"self", "--protocol", "2", "--rom", "x", "--return", "sdmc:/switch/Equinox.nro"};
+    auto p = fallbackReturnPath(7, argv, [](const std::string&) { return false; });
+    REQUIRE(p);
+    CHECK(*p == "sdmc:/switch/Equinox.nro");
+}
+
+TEST_CASE("fallback joins a return path the launcher split on spaces") {
+    const char* argv[] = {"self", "--rom", "r", "--return", "sdmc:/switch/Equinox", "App.nro"};
+    auto p = fallbackReturnPath(6, argv, [](const std::string&) { return false; });
+    REQUIRE(p);
+    CHECK(*p == "sdmc:/switch/Equinox App.nro");
+}
+
+TEST_CASE("fallback prefers the README path when both Equinox paths exist") {
+    const char* argv[] = {"self", "--protocol", "1", "--rom", "x"};
+    auto p = fallbackReturnPath(5, argv, [](const std::string&) { return true; });
+    REQUIRE(p);
+    CHECK(*p == "sdmc:/switch/Equinox/Equinox.nro");
+}
+
+TEST_CASE("fallback uses sdmc:/switch/Equinox.nro when only that one exists") {
+    const char* argv[] = {"self", "--protocol", "1", "--rom", "x"};
+    auto p = fallbackReturnPath(5, argv, [](const std::string& s) { return s == "sdmc:/switch/Equinox.nro"; });
+    REQUIRE(p);
+    CHECK(*p == "sdmc:/switch/Equinox.nro");
+}
+
+TEST_CASE("fallback schedules nothing when no Equinox path exists") {
+    const char* argv[] = {"self", "--protocol", "1", "--rom", "x"};
+    CHECK_FALSE(fallbackReturnPath(5, argv, [](const std::string&) { return false; }));
+}
+
+TEST_CASE("fallback is absent when the runner was started with no arguments") {
+    const char* argv[] = {"self"};
+    CHECK_FALSE(fallbackReturnPath(1, argv, [](const std::string&) { return true; }));
+}

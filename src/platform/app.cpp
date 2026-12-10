@@ -2,6 +2,7 @@
 #include <SDL2/SDL.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -161,14 +162,30 @@ static SramSaver g_sram;
 #ifdef __SWITCH__
 // HOME / focus loss / exit request. The hook runs on the main thread inside
 // appletMainLoop (called by SDL_PollEvent), so the core is idle and flushing is safe.
+// The autostate is written by the game loop, on its next pass, from these flags.
 static AppletHookCookie g_hookCookie;
+static std::atomic<bool> g_appletSave{false};  // focus left the game: keep the place
+static std::atomic<bool> g_appletExit{false};  // the system asked to close the software
 static void appletHookFn(AppletHookType type, void*) {
     if (type == AppletHookType_OnFocusState) {
-        if (appletGetFocusState() != AppletFocusState_InFocus) g_sram.flush();
+        if (appletGetFocusState() != AppletFocusState_InFocus) {
+            g_sram.flush();
+            g_appletSave = true;
+        }
     } else if (type == AppletHookType_OnExitRequest) {
         g_sram.flush();
+        g_appletExit = true;
     }
 }
+
+// Holds the system's exit request while the runner saves (libnx allows 15 s). Released on
+// every way out of main, so a close is never held up longer than the save takes.
+struct ExitHold {
+    ExitHold() { appletLockExit(); }
+    ~ExitHold() { appletUnlockExit(); }
+    ExitHold(const ExitHold&) = delete;
+    ExitHold& operator=(const ExitHold&) = delete;
+};
 #endif
 
 
@@ -457,6 +474,14 @@ static void gameLoop(const LaunchArgs& args, const char* console, SDL_Window* wi
             if (e.type == SDL_FINGERDOWN) touched = true;
             input.handleEvent(e);
         }
+#ifdef __SWITCH__
+        // HOME, or the system closing the software (see appletHookFn). The core is idle
+        // here, so the autostate is written from this thread. On an exit request the
+        // loop ends, and the exit path below writes the SRAM before the lock is released.
+        const bool exiting = g_appletExit.load();
+        if (g_appletSave.exchange(false) || exiting) saveAuto();
+        if (exiting) break;
+#endif
         const auto edges = input.poll();
         const bool padLost = input.takePadLost();
 
@@ -707,6 +732,9 @@ static void run(const std::optional<LaunchArgs>& args, bool showFps, SDL_Window*
 }
 
 int main(int argc, char** argv) {
+#ifdef __SWITCH__
+    const ExitHold exitHold;  // a close request waits for the autostate (see appletHookFn)
+#endif
     // Under nxlink (development only), send stdout/stderr to the PC running `nxlink -s`.
     // The socket is left open until the process ends: closing it here crashed the exit
     // when `nxlink -s` was still listening, since stdout/stderr still pointed at it.
@@ -721,10 +749,16 @@ int main(int argc, char** argv) {
     std::optional<LaunchArgs> args;
     try {
         args = parseArgs(argc, argv);
-        // Once launched by Equinox, any exit (menu, error, HOME, an exception) reopens it.
-        if (args && !scheduleReturn(*args)) std::fprintf(stderr, "scheduleReturn failed at start\n");
     } catch (...) {
         std::fprintf(stderr, "could not read the launch arguments\n");
+    }
+    // Once launched by Equinox, any exit (menu, error, HOME, an exception) reopens it.
+    // A launch line that does not parse still goes back to Equinox, at its home screen,
+    // rather than leaving the player in hbmenu.
+    if (args) {
+        if (!scheduleReturn(*args)) std::fprintf(stderr, "scheduleReturn failed at start\n");
+    } else if (const auto home = fallbackReturnPath(argc, argv, returnFileExists)) {
+        if (!scheduleHomeReturn(*home)) std::fprintf(stderr, "scheduleReturn failed at start\n");
     }
 
     bool showFps = false;
