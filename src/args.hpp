@@ -21,3 +21,9 @@ std::string buildReturnCommand(const LaunchArgs& args);
 
 // Drops double quotes and control characters: libnx's argv parser has no escapes.
 std::string sanitizeArg(std::string_view s);
+
+// Where to go back to when the launch line did not parse: the --return value when there
+// is one, else kDefaultReturn (Equinox's own default). std::nullopt when the runner was
+// started with no arguments, which is how hbmenu opens it, so its exit is left alone.
+constexpr const char* kDefaultReturn = "sdmc:/switch/Equinox.nro";
+std::optional<std::string> fallbackReturnPath(int argc, const char* const* argv);

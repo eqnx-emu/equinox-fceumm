@@ -107,3 +107,29 @@ TEST_CASE("cover and video default to empty") {
     CHECK(a->cover.empty());
     CHECK(a->video.empty());
 }
+
+TEST_CASE("fallback returns the --return path of a launch line that does not parse") {
+    const char* argv[] = {"self", "--protocol", "2", "--rom", "x", "--return", "sdmc:/switch/Equinox.nro"};
+    auto p = fallbackReturnPath(7, argv);
+    REQUIRE(p);
+    CHECK(*p == "sdmc:/switch/Equinox.nro");
+}
+
+TEST_CASE("fallback joins a return path the launcher split on spaces") {
+    const char* argv[] = {"self", "--rom", "r", "--return", "sdmc:/switch/Equinox", "App.nro"};
+    auto p = fallbackReturnPath(6, argv);
+    REQUIRE(p);
+    CHECK(*p == "sdmc:/switch/Equinox App.nro");
+}
+
+TEST_CASE("fallback uses Equinox's default when arguments came without --return") {
+    const char* argv[] = {"self", "--protocol", "1", "--rom", "x"};
+    auto p = fallbackReturnPath(5, argv);
+    REQUIRE(p);
+    CHECK(*p == kDefaultReturn);
+}
+
+TEST_CASE("fallback is absent when the runner was started with no arguments") {
+    const char* argv[] = {"self"};
+    CHECK_FALSE(fallbackReturnPath(1, argv));
+}
