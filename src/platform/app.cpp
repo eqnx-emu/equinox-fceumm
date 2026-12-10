@@ -751,7 +751,7 @@ int main(int argc, char** argv) {
     // rather than leaving the player in hbmenu.
     if (args) {
         if (!scheduleReturn(*args)) std::fprintf(stderr, "scheduleReturn failed at start\n");
-    } else if (const auto home = fallbackReturnPath(argc, argv)) {
+    } else if (const auto home = fallbackReturnPath(argc, argv, returnFileExists)) {
         if (!scheduleHomeReturn(*home)) std::fprintf(stderr, "scheduleReturn failed at start\n");
     }
 

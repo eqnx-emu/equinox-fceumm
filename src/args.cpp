@@ -46,7 +46,8 @@ std::optional<LaunchArgs> parseArgs(int argc, const char* const* argv) {
     return a;
 }
 
-std::optional<std::string> fallbackReturnPath(int argc, const char* const* argv) {
+std::optional<std::string> fallbackReturnPath(int argc, const char* const* argv,
+                                              const std::function<bool(const std::string&)>& exists) {
     if (argc <= 1) return std::nullopt;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--return") != 0) continue;
@@ -60,7 +61,9 @@ std::optional<std::string> fallbackReturnPath(int argc, const char* const* argv)
         if (any) return value;
         break;
     }
-    return std::string(kDefaultReturn);
+    for (const char* candidate : kReturnCandidates)
+        if (exists(candidate)) return std::string(candidate);
+    return std::nullopt;
 }
 
 std::string buildReturnCommand(const LaunchArgs& args) {
