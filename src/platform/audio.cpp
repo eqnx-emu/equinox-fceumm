@@ -21,7 +21,8 @@ bool Audio::init(double coreRate, double coreFps) {
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) return false;
 
     // The main loop runs one core frame per display refresh (60.000 Hz), but the core
-    // is tuned for coreFps (~60.0988). It therefore produces coreRate * refresh / coreFps
+    // is tuned for coreFps (~60.0988 NTSC; a PAL game passes 60, see pacing.hpp). It
+    // therefore produces coreRate * refresh / coreFps
     // samples per second (~31987 Hz), not the nominal ~32040. The resampler starts from
     // that rate and its rate control absorbs the remaining clock drift.
     double refresh = 60.0;
