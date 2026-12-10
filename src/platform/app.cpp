@@ -33,6 +33,7 @@
 #include "platform/video.hpp"
 #include "rom.hpp"
 #include "speed.hpp"
+#include "pacing.hpp"
 #include "strings.hpp"
 #include "thumbnail.hpp"
 #include "video_art.hpp"
@@ -292,6 +293,8 @@ static void gameLoop(const LaunchArgs& args, const char* console, SDL_Window* wi
     std::optional<std::time_t> stateSavedAt;
     Menu menu;
     bool running = true;
+    const double framesPerRefresh = framesPerRefreshFor(core.fps());
+    double frameDebt = 0.0;
 
     // The game file keeps the options changed in this game (see updateOverrides).
     const VideoPrefs globalPrefs = loadPrefs(args.video);  // empty without --video
@@ -540,7 +543,10 @@ static void gameLoop(const LaunchArgs& args, const char* console, SDL_Window* wi
             if (input.fastHeld()) speed = kMaxSpeed;
             audio.mute(g_fast = speed > 1);
             const Uint64 start = SDL_GetPerformanceCounter();
-            for (; moreFrames(done, speed, msSince(start)); ++done) {
+            // One core frame per refresh, except for 50 Hz (PAL) games: those skip a
+            // refresh now and then so they keep their own speed; fast-forward scales that.
+            const int wanted = framesToRun(frameDebt, framesPerRefresh * speed);
+            for (; moreFrames(done, wanted, msSince(start)); ++done) {
                 core.runFrame();
                 g_sram.tick();
             }
@@ -694,7 +700,7 @@ static void run(const std::optional<LaunchArgs>& args, bool showFps, SDL_Window*
                 std::fprintf(stderr, "core failed to load the ROM\n");
                 showError(video, input, view, Str::RomUnsupported, true);
             } else {
-                if (audio.init(core.sampleRate(), core.fps()))
+                if (audio.init(core.sampleRate(), audioFpsFor(core.fps())))
                     core.onAudio = [&](const int16_t* lr, size_t frames) {
                         if (!g_fast) audio.push(lr, frames);
                     };
